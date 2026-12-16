@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}Rozpis {{ MESICE[month-1] }} {{ year }} – FIS Middleware{% endblock %}
+{% macro member_select(role, current, row) -%}
+  <select data-field="{{ role }}" class="{{ 'empty' if not current }}">
+    <option value="">—</option>
+    {% for m in data.members %}
+      {% if m.active or m.id == current %}
+      <option value="{{ m.id }}" {{ 'selected' if m.id == current }}>{{ m.name }}{{ ' *' if role not in m.skills }}{{ ' (neaktivní)' if not m.active }}</option>
+      {% endif %}
+    {% endfor %}
+  </select>
+{%- endmacro %}
+{% block content %}
+<div class="filters">
+  {% if month > 1 %}<a class="btn ghost sm" href="{{ url_for('month_view', year=year, month=month-1) }}">◀ {{ MESICE[month-2] }}</a>{% endif %}
+  <strong style="font-size:17px;color:var(--blue)">{{ MESICE[month-1]|capitalize }} {{ year }}</strong>
+  {% if month < 12 %}<a class="btn ghost sm" href="{{ url_for('month_view', year=year, month=month+1) }}">{{ MESICE[month] }} ▶</a>{% endif %}
+  <span style="flex:1"></span>
+  <a class="btn orange" href="{{ url_for('export', year=year, month=month) }}">⬇ Export měsíce (Excel)</a>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="v">{{ summ.windows }}</div><div class="l">časových oken</div></div>
+  <div class="stat"><div class="v">{{ summ.total_h|h }}</div><div class="l">24/7 Db2/HADR + PRINTMON</div></div>
+  <div class="stat"><div class="v">{{ summ.daily_h|h }}</div><div class="l">denní moduly Po–Pá 07–15</div></div>
+  <div class="stat {{ 'warn' if summ.coverage_pct < 100 }}"><div class="v" id="covpct">{{ summ.coverage_pct }} %</div><div class="l">jmenně pokryto</div></div>
+  {% for s in STATUSES %}<div class="stat"><div class="v" style="font-size:16px">{{ summ.count[s] }}</div><div class="l"><span class="badge {{ STATUS_CSS[s] }}">{{ s }}</span></div></div>{% endfor %}
+  <div class="stat"><div class="v">{{ summ.standby_total|kc }}</div><div class="l">plán pohotovosti</div></div>
+</div>
+
+<details class="tool">
+  <summary>⚡ Hromadné vyplnění (např. „PRINTMON celý měsíc = Člen týmu 2“)</summary>
+  <div class="inner">
+  <form method="post" action="{{ url_for('bulk') }}">
+    <input type="hidden" name="rok" value="{{ year }}"><input type="hidden" name="rezim" value="hromadne">
+    <input type="hidden" name="zpet" value="{{ request.path }}">
+    <div class="form-grid">
+      <div class="field"><label>Od</label><input type="date" name="od" value="{{ first.isoformat() }}"></div>
+      <div class="field"><label>Do</label><input type="date" name="do" value="{{ last.isoformat() }}"></div>
+      <div class="field"><label>Role</label><select name="role">
+        {% for k, v in ROLES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
+        <option value="confirmed">Písemně potvrzeno</option></select></div>
+      <div class="field"><label>Člen (nebo Ano/Ne u potvrzení)</label><select name="clen">
+        <option value="">— vyprázdnit —</option>
+        {% for m in data.members if m.active %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}
+        <option value="1">✔ Ano (potvrzeno)</option></select></div>
+    </div>
+    <p>Dny: {% for d in DNY %}<label class="chk"><input type="checkbox" name="dny" value="{{ loop.index0 }}" checked>{{ d }}</label>{% endfor %}</p>
+    <p>Typ okna: {% for k, v in KIND_LABELS.items() %}<label class="chk"><input type="checkbox" name="typy" value="{{ k }}" checked>{{ v }}</label>{% endfor %}</p>
+    <p><label class="chk"><input type="checkbox" name="jen_prazdne" value="1" checked>jen prázdná pole</label>
+       <label class="chk"><input type="checkbox" name="preskocit" value="1" checked>přeskočit okna, kde člen není dostupný</label>
+       <button class="btn green">Použít</button></p>
+  </form>
+  </div>
+</details>
+
+<details class="tool">
+  <summary>🔁 Rotace pohotovosti (týdenní střídání mimo denní okno)</summary>
+  <div class="inner">
+  <p class="small muted">Každý blok drží jeden člen, předání v zvolený den. Když je člen v daném okně nedostupný (např. výluka, dovolená), okno převezme další v pořadí. Lze použít na celý rok – stačí upravit „Do“.</p>
+  <form method="post" action="{{ url_for('bulk') }}">
+    <input type="hidden" name="rok" value="{{ year }}"><input type="hidden" name="rezim" value="rotace">
+    <input type="hidden" name="zpet" value="{{ request.path }}">
+    <div class="form-grid">
+      <div class="field"><label>Od</label><input type="date" name="od" value="{{ first.isoformat() }}"></div>
+      <div class="field"><label>Do</label><input type="date" name="do" value="{{ last.isoformat() }}"></div>
+      <div class="field"><label>Role</label><select name="role">
+        {% for k, v in ROLES.items() if k != 'daily' %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Délka bloku (dny)</label><input type="number" name="perioda" value="7" min="1" max="28"></div>
+      <div class="field"><label>Den předání</label><select name="predani">
+        {% for d in DNY %}<option value="{{ loop.index0 }}">{{ d }}</option>{% endfor %}</select></div>
+    </div>
+    <p>Pořadí členů: {% for m in data.members if m.active %}<label class="chk"><input type="checkbox" name="clenove" value="{{ m.id }}">{{ m.name }}</label>{% endfor %}</p>
+    <p>Typ okna: {% for k, v in KIND_LABELS.items() %}<label class="chk"><input type="checkbox" name="typy" value="{{ k }}" {{ 'checked' if k != 'den' }}>{{ v }}</label>{% endfor %}</p>
+    <p><label class="chk"><input type="checkbox" name="jen_prazdne" value="1" checked>jen prázdná pole</label>
+       <button class="btn green">Vygenerovat rotaci</button></p>
+  </form>
+  </div>
+</details>
+
+<div class="filters">
+  <b>Filtr:</b>
+  <select id="fStatus"><option value="">všechny stavy</option>{% for s in STATUSES %}<option>{{ s }}</option>{% endfor %}</select>
+  <select id="fKind"><option value="">všechna okna</option>{% for k, v in KIND_LABELS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+  <select id="fMember"><option value="">všichni členové</option>{% for m in data.members %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}</select>
+  <span class="small muted">* = člen nemá tuto kompetenci v profilu · změny se ukládají hned</span>
+</div>
+
+<div class="card open"><div class="card-b" style="padding:0">
+<table class="t sticky" id="rozpis">
+  <thead><tr>
+    <th>Datum</th><th>Den</th><th>Od–Do</th><th class="num">Hod.</th><th>Okno</th>
+    <th>Db2/HADR</th><th>PRINTMON</th><th>Denní moduly</th><th>Odborný zástup</th>
+    <th class="num">Aktivní / pasivní Kč/h</th><th>Potvrzeno</th><th>Stav</th><th>Poznámka</th>
+  </tr></thead>
+  <tbody>
+  {% set ns = namespace(prev=None) %}
+  {% for r in rows %}
+    <tr data-id="{{ r.id }}" data-kind="{{ r.kind }}" data-status="{{ r.status }}"
+        class="{{ 'we' if r.kind == 'volno' }} {{ 'dayfirst' if ns.prev != r.date }}"
+        {% if ns.prev != r.date %}id="d{{ r.date.day }}"{% endif %}>
+      <td class="dcol" style="white-space:nowrap">{{ r.date.strftime('%d.%m.%Y') }}</td>
+      <td class="dcol"><b>{{ r.day }}</b></td>
+      <td class="dcol" style="white-space:nowrap">{{ r.start }}–{{ r.end }}</td>
+      <td class="num">{{ r.hours|h }}</td>
+      <td><span class="kind {{ r.kind }}">{{ KIND_LABELS[r.kind].split(' (')[0] }}</span>{% if r.holiday %}<br><span class="small" style="color:#8E44AD">{{ r.holiday }}</span>{% endif %}</td>
+      <td>{{ member_select('db2', r.db2, r) }}</td>
+      <td>{{ member_select('printmon', r.printmon, r) }}</td>
+      <td>{% if r.has_daily %}{{ member_select('daily', r.daily, r) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>{{ member_select('backup', r.backup, r) }}</td>
+      <td class="num small">{{ r.rate_active }} / {{ r.rate_passive }}</td>
+      <td style="text-align:center"><input type="checkbox" data-field="confirmed" {{ 'checked' if r.confirmed }}></td>
+      <td><span class="badge {{ r.status_css }}" title="{{ r.detail|join('\n') }}">{{ r.status }}</span>
+          <div class="small detail" style="color:#b03a2e;max-width:240px">{{ r.detail|join('; ') if r.status == 'Kolize dostupnosti' }}</div></td>
+      <td><input class="note" data-field="note" value="{{ r.note }}" placeholder="…"></td>
+    </tr>
+    {% set ns.prev = r.date %}
+  {% endfor %}
+  </tbody>
+</table>
+</div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+const YEAR = {{ year }};
+const toast = (t) => { const el = document.getElementById('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(window._tt); window._tt = setTimeout(() => el.classList.remove('show'), 1400); };
+async function save(el) {
+  const tr = el.closest('tr');
+  const field = el.dataset.field;
+  const value = el.type === 'checkbox' ? el.checked : el.value;
+  tr.classList.add('saving');
+  try {
+    const res = await fetch('/api/slot', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({year: YEAR, id: tr.dataset.id, field, value})});
+    const j = await res.json();
+    if (!res.ok) throw new Error(j.error || res.status);
+    const b = tr.querySelector('.badge');
+    b.className = 'badge ' + j.css; b.textContent = j.status; b.title = j.detail.join('\n');
+    tr.querySelector('.detail').textContent = j.status === 'Kolize dostupnosti' ? j.detail.join('; ') : '';
+    tr.dataset.status = j.status;
+    if (el.tagName === 'SELECT') el.classList.toggle('empty', !el.value);
+    toast(j.status === 'Kolize dostupnosti' ? '⚠ Uloženo – kolize dostupnosti' : 'Uloženo');
+  } catch (e) { toast('Chyba ukládání: ' + e.message); }
+  tr.classList.remove('saving');
+}
+document.querySelectorAll('#rozpis select[data-field], #rozpis input[type=checkbox]').forEach(el => el.addEventListener('change', () => save(el)));
+document.querySelectorAll('#rozpis input.note').forEach(el => el.addEventListener('change', () => save(el)));
+function applyFilter() {
+  const s = fStatus.value, k = fKind.value, m = fMember.value;
+  document.querySelectorAll('#rozpis tbody tr').forEach(tr => {
+    let ok = (!s || tr.dataset.status === s) && (!k || tr.dataset.kind === k);
+    if (ok && m) ok = [...tr.querySelectorAll('select')].some(x => x.value === m);
+    tr.style.display = ok ? '' : 'none';
+  });
+}
+[fStatus, fKind, fMember].forEach(el => el.addEventListener('change', applyFilter));
+</script>
+{% endblock %}

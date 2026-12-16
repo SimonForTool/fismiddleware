@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Pravidla a sazby – FIS Middleware{% endblock %}
+{% block content %}
+<div class="grid2">
+<div class="card"><div class="card-h">Pokrytí podle technické specifikace (AMS V1.2)</div><div class="card-b">
+<table class="t">
+  <tr><th>Rozsah</th><th>Kalendář</th><th>V rozpisu</th></tr>
+  <tr><td>IBM Db2, Db2 HADR, PRINTMON</td><td><b>24/7</b></td><td>Každé okno, včetně víkendů a svátků – sloupce Db2/HADR a PRINTMON.</td></tr>
+  <tr><td>FIS skripty, WebSphere, Java, SAMBA, RVS, FSP</td><td><b>Po–Pá 07:00–15:00</b></td><td>Jen denní okna v pracovní dny – sloupec Denní moduly.</td></tr>
+  <tr><td>PLATINUM, incidenty P1 / P2</td><td>30 min / 60 min</td><td>Reakce od předání z L1. Vztah k modulům s denním oknem potvrdit s FIP/D.</td></tr>
+  <tr><td>Odborný zástup</td><td>každé okno</td><td>Jmenovitě; bez zástupu je stav „Doplnit zástup“.</td></tr>
+  <tr><td>Hudcovičova pevná nedostupnost</td><td>Út–Čt 10:00–15:00</td><td>Nastaveno v profilu člena; přiřazení v tomto čase = kolize.</td></tr>
+</table>
+<h4>Struktura oken</h4>
+<ul class="small">
+  <li>Pracovní den: 00–06 (noc, zvýšená), 06–07, 07–15 (denní moduly), 15–22 (běžná), 22–24 (noc, zvýšená). Út–Čt je denní okno rozdělené na 07–10 a 10–15 kvůli výluce.</li>
+  <li>Víkend a český svátek: 00–08, 08–16, 16–24 (zvýšená sazba, bez denních modulů).</li>
+</ul>
+<h4>Stav obsazení</h4>
+<ul class="small">
+  <li><span class="badge st-kolize">Kolize dostupnosti</span> přiřazený člen má v okně nedostupnost, nepřítomnost nebo je neaktivní.</li>
+  <li><span class="badge st-chybi">Chybí obsazení</span> chybí Db2/HADR, PRINTMON, nebo v denním okně Denní moduly.</li>
+  <li><span class="badge st-zastup">Doplnit zástup</span> chybí odborný zástup.</li>
+  <li><span class="badge st-potvrdit">K potvrzení</span> vše obsazeno, chybí písemné potvrzení.</li>
+  <li><span class="badge st-ok">Potvrzeno</span> obsazeno, se zástupem, písemně potvrzeno.</li>
+</ul>
+</div></div>
+
+<div class="card"><div class="card-h">Výchozí sazby a rozpočty</div><div class="card-b">
+<form method="post">
+  <div class="form-grid">
+    <div class="field"><label>Aktivní – běžná Kč/h (Po–Pá 06–22)</label><input name="rate_normal" value="{{ data.settings.rate_normal|int }}"></div>
+    <div class="field"><label>Aktivní – zvýšená Kč/h (22–06, víkend, svátek)</label><input name="rate_increased" value="{{ data.settings.rate_increased|int }}"></div>
+    <div class="field"><label>Pasivní pohotovost Kč/h</label><input name="rate_passive" value="{{ data.settings.rate_passive|int }}"></div>
+    <div class="field"><label>Hodin na MD</label><input name="md_hours" value="{{ data.settings.md_hours }}"></div>
+    <div class="field"><label>Základní AMS – MD/měsíc</label><input name="budget_ams_md_month" value="{{ data.settings.budget_ams_md_month }}"></div>
+    <div class="field"><label>Change Management – h/rok</label><input name="budget_change_h_year" value="{{ data.settings.budget_change_h_year }}"></div>
+    <div class="field"><label>Update/Upgrade – max MD/měsíc</label><input name="budget_upgrade_md_month" value="{{ data.settings.budget_upgrade_md_month }}"></div>
+  </div>
+  <p><label class="chk"><input type="checkbox" name="standby_in_day_window" value="1" {{ 'checked' if data.settings.standby_in_day_window }}>Počítat placenou pohotovost i v denním okně Po–Pá 07–15</label></p>
+  <p class="small muted">Výchozí sazby slouží jako zobrazení ve sloupcích rozpisu a pro nové členy. Náklady se počítají ze sazeb jednotlivých členů (Tým).</p>
+  <button class="btn green">Uložit</button>
+</form>
+</div></div>
+
+<div class="card"><div class="card-h">Svátky {{ year }} (počítají se jako víkend)</div><div class="card-b">
+<table class="t">{% for d, n in holidays %}<tr><td>{{ d.strftime('%d.%m.%Y') }}</td><td>{{ DNY[d.weekday()] }}</td><td>{{ n }}</td></tr>{% endfor %}</table>
+</div></div>
+
+<div class="card"><div class="card-h">Záloha dat</div><div class="card-b">
+<p><a class="btn" href="{{ url_for('backup_download') }}">⬇ Stáhnout zálohu (JSON)</a></p>
+<form method="post" action="{{ url_for('backup_restore') }}" enctype="multipart/form-data" onsubmit="return confirm('Přepsat všechna data obsahem zálohy?')">
+  <div class="field"><label>Obnovit ze zálohy</label><input type="file" name="soubor" accept=".json"></div>
+  <p><button class="btn red">Obnovit</button></p>
+</form>
+<p class="small muted">Aplikace si navíc sama ukládá denní zálohu do <code>data/backup/</code> na serveru.</p>
+</div></div>
+</div>
+{% endblock %}

@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="filters">
+  <strong style="font-size:16px;color:var(--blue)">Rok {{ year }}</strong>
+  <form method="get"><select name="rok" onchange="this.form.submit()">
+    {% for y in range(2027, 2031) %}<option value="{{ y }}" {{ 'selected' if y==year }}>{{ y }}</option>{% endfor %}
+  </select></form>
+  <span class="spacer" style="flex:1"></span>
+  <a class="btn orange" href="{{ url_for('export', year=year) }}">⬇ Export celého roku (Excel)</a>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="v">{{ summ.total_h|h }}</div><div class="l">okna 24/7 (Db2/HADR, PRINTMON)</div></div>
+  <div class="stat"><div class="v">{{ summ.daily_h|h }}</div><div class="l">denní podpora Po–Pá 07–15</div></div>
+  <div class="stat {{ 'warn' if summ.coverage_pct < 100 }}"><div class="v">{{ summ.coverage_pct }} %</div><div class="l">jmenně pokryto (bez kolizí)</div></div>
+  <div class="stat"><div class="v">{{ summ.confirmed_pct }} %</div><div class="l">písemně potvrzeno</div></div>
+  <div class="stat {{ 'warn' if summ.count['Kolize dostupnosti'] }}"><div class="v">{{ summ.count['Kolize dostupnosti'] }}</div><div class="l">kolizí dostupnosti</div></div>
+  <div class="stat"><div class="v">{{ summ.standby_total|kc }}</div><div class="l">plán pasivní pohotovosti</div></div>
+  <div class="stat"><div class="v">{{ vykaz_cost|kc }}</div><div class="l">aktivní práce dle výkazu</div></div>
+</div>
+
+<div class="card">
+  <div class="card-h">Stav po měsících <span class="spacer"></span><span class="small" style="font-weight:400">kliknutím otevřete rozpis</span></div>
+  <div class="card-b">
+    <table class="t">
+      <thead><tr><th>Měsíc</th><th class="num">Oken</th><th class="num">Hodin</th><th style="width:28%">Stav obsazení (hodiny)</th>
+        {% for s in STATUSES %}<th class="num"><span class="badge {{ STATUS_CSS[s] }}">{{ s }}</span></th>{% endfor %}
+        <th class="num">Pohotovost plán</th><th></th></tr></thead>
+      <tbody>
+      {% for mo in months %}{% set s = mo.s %}
+        <tr>
+          <td><a href="{{ url_for('month_view', year=year, month=mo.m) }}"><b>{{ MESICE[mo.m-1]|capitalize }}</b></a></td>
+          <td class="num">{{ s.windows }}</td>
+          <td class="num">{{ s.total_h|h }}</td>
+          <td><div class="bar">
+            {% for st in STATUSES %}{% if s.hours[st] %}<span class="{{ STATUS_CSS[st] }}" style="width:{{ 100*s.hours[st]/s.total_h }}%;border:none" title="{{ st }}: {{ s.hours[st]|h }}"></span>{% endif %}{% endfor %}
+          </div></td>
+          {% for st in STATUSES %}<td class="num">{{ s.count[st] or '' }}</td>{% endfor %}
+          <td class="num">{{ s.standby_total|kc }}</td>
+          <td><a class="btn sm ghost" href="{{ url_for('export', year=year, month=mo.m) }}">xlsx</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="grid2">
+<div class="card">
+  <div class="card-h">Vytížení týmu {{ year }} <span class="spacer"></span><a class="btn sm ghost" href="{{ url_for('team') }}">Upravit tým</a></div>
+  <div class="card-b">
+    <table class="t">
+      <thead><tr><th>Člen</th><th class="num">Db2/HADR</th><th class="num">PRINTMON</th><th class="num">Denní moduly</th><th class="num">Zástup</th><th class="num">Placená pohotovost</th><th class="num">Kolize</th></tr></thead>
+      <tbody>
+      {% for m in data.members %}{% set pm = summ.per_member[m.id] %}
+        <tr style="{{ 'opacity:.55' if not m.active }}">
+          <td><span class="dot" style="background:{{ m.color }}"></span><b>{{ m.name }}</b> <span class="muted small">{{ m.label }}{{ ' · neaktivní' if not m.active }}</span></td>
+          <td class="num">{{ pm.db2|h }}</td><td class="num">{{ pm.printmon|h }}</td>
+          <td class="num">{{ pm.daily|h }}</td><td class="num">{{ pm.backup|h }}</td>
+          <td class="num">{{ pm.standby_h|h }} · {{ pm.standby_cost|kc }}</td>
+          <td class="num">{% if pm.conflicts %}<span class="badge st-kolize">{{ pm.conflicts }}</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="small muted">Placená pohotovost = hodiny na linkách Db2/HADR a PRINTMON mimo denní okno × pasivní sazba člena. Jedna osoba na obou linkách se platí jednou.</p>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-h">Čerpání rozpočtu dle zápisu z konzultace <span class="spacer"></span><a class="btn sm ghost" href="{{ url_for('vykaz', rok=year) }}">Výkaz</a></div>
+  <div class="card-b">
+    <table class="t">
+      <thead><tr><th>Měsíc</th><th class="num">AMS ({{ budget.ams_month_h|h }}/měs.)</th><th class="num">Change</th><th class="num">Upgrade (≤ {{ budget.upgrade_month_h|h }})</th><th class="num">Tranzice</th><th class="num">D1</th><th class="num">Náklad</th></tr></thead>
+      <tbody>
+      {% for mo in budget.months %}
+        <tr><td>{{ MESICE[mo.month-1]|capitalize }}</td>
+          <td class="num" style="{{ 'color:#c0392b;font-weight:700' if mo.cat.ams > budget.ams_month_h }}">{{ mo.cat.ams|h }}</td>
+          <td class="num">{{ mo.cat.change|h }}</td>
+          <td class="num" style="{{ 'color:#c0392b;font-weight:700' if mo.cat.upgrade > budget.upgrade_month_h }}">{{ mo.cat.upgrade|h }}</td>
+          <td class="num">{{ mo.cat.tranzice|h }}</td><td class="num">{{ mo.cat.koordinace|h }}</td>
+          <td class="num">{{ mo.cost|kc }}</td></tr>
+      {% endfor %}
+      <tr><td><b>Change za rok</b></td><td colspan="6"><b>{{ budget.change_used_h|h }}</b> z {{ budget.change_year_h|h }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+</div>
+
+<div class="card">
+  <div class="card-h">Roční kalendář – nejhorší stav dne</div>
+  <div class="card-b">
+    <div class="legend">{% for s in STATUSES %}<span class="badge {{ STATUS_CSS[s] }}">{{ s }}</span>{% endfor %}<span class="badge" style="outline:2px solid #8E44AD">svátek</span></div>
+    <div class="cal">
+    {% for c in cal %}
+      <div class="mon"><h4><a href="{{ url_for('month_view', year=year, month=c.m) }}">{{ MESICE[c.m-1]|capitalize }}</a></h4>
+        <table><tr>{% for d in DNY %}<th>{{ d }}</th>{% endfor %}</tr>
+        {% for w in c.weeks %}<tr>{% for d in w %}<td>{% if d %}<a href="{{ url_for('month_view', year=year, month=c.m) }}#d{{ d.day }}" class="{{ STATUS_CSS[days[d]] }} {{ 'hol' if d in holidays }}" title="{{ d.strftime('%d.%m.') }} {{ days[d] }}{{ ' · ' ~ holidays[d] if d in holidays }}">{{ d.day }}</a>{% endif %}</td>{% endfor %}</tr>{% endfor %}
+        </table>
+      </div>
+    {% endfor %}
+    </div>
+  </div>
+</div>
+
+{% if log %}
+<div class="card"><div class="card-h">Poslední změny</div><div class="card-b small">
+  {% for l in log %}<div><span class="muted">{{ l.ts }}</span> · {{ l.text }}</div>{% endfor %}
+</div></div>
+{% endif %}
+{% endblock %}

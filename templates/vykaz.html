@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Výkaz hodin – FIS Middleware{% endblock %}
+{% block content %}
+<div class="tip">Výkaz skutečně odpracovaných hodin (aktivní práce). Sazba se bere z profilu člena: <b>běžná</b> v pracovní dny 06–22, <b>zvýšená</b> 22–06, o víkendu a ve svátek.
+Kategorie odpovídají zápisu z konzultace: základní AMS {{ data.settings.budget_ams_md_month }} MD/měsíc, Change {{ data.settings.budget_change_h_year|int }} h/rok, Update/Upgrade až {{ data.settings.budget_upgrade_md_month|int }} MD/měsíc.</div>
+
+<div class="card"><div class="card-h">Nový záznam</div><div class="card-b">
+<form method="post">
+  <input type="hidden" name="rok" value="{{ year }}"><input type="hidden" name="mesic" value="{{ month or '' }}">
+  <div class="form-grid">
+    <div class="field"><label>Datum</label><input type="date" name="datum" required value="{{ today.isoformat() if today.year == year else year ~ '-01-01' }}"></div>
+    <div class="field"><label>Začátek (pro sazbu)</label><input type="time" name="od"></div>
+    <div class="field"><label>Člen</label><select name="clen">{% for m in data.members if m.active %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Hodiny</label><input name="hodiny" placeholder="např. 1,5" required></div>
+    <div class="field"><label>Kategorie</label><select name="kategorie">{% for k, v in kategorie.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Sazba</label><select name="zvysena"><option value="auto">automaticky dle data/času</option><option value="0">běžná</option><option value="1">zvýšená</option></select></div>
+    <div class="field"><label>Ticket (SC3 / JIRA)</label><input name="ticket"></div>
+    <div class="field" style="grid-column:span 2"><label>Poznámka</label><input name="poznamka"></div>
+    <div class="field"><button class="btn green">Přidat</button></div>
+  </div>
+</form>
+</div></div>
+
+<div class="filters">
+  <form method="get" style="display:flex;gap:8px;align-items:center">
+    <input type="hidden" name="rok" value="{{ year }}">
+    <b>Měsíc:</b><select name="mesic" onchange="this.form.submit()"><option value="">celý rok {{ year }}</option>
+    {% for m in range(1, 13) %}<option value="{{ m }}" {{ 'selected' if m == month }}>{{ MESICE[m-1] }}</option>{% endfor %}</select>
+  </form>
+</div>
+
+<div class="card"><div class="card-b">
+<table class="t">
+  <thead><tr><th>Datum</th><th>Od</th><th>Člen</th><th>Kategorie</th><th class="num">Hodiny</th><th>Sazba</th><th class="num">Kč</th><th>Ticket</th><th>Poznámka</th><th></th></tr></thead>
+  <tbody>
+  {% set tot = namespace(h=0, c=0) %}
+  {% for e in rows %}{% set tot.h = tot.h + e.hours %}{% set tot.c = tot.c + e.cost %}
+    <tr><td>{{ e.date }}</td><td>{{ e.start }}</td>
+      <td><span class="dot" style="background:{{ mbyid[e.member].color if e.member in mbyid else '#999' }}"></span>{{ mbyid[e.member].name if e.member in mbyid else '?' }}</td>
+      <td>{{ kategorie.get(e.category, e.category) }}</td><td class="num">{{ e.hours|h }}</td>
+      <td>{{ 'zvýšená' if e.increased else 'běžná' }} ({{ e.rate|int }})</td><td class="num">{{ e.cost|kc }}</td>
+      <td>{{ e.ticket }}</td><td>{{ e.note }}</td>
+      <td><form method="post" action="{{ url_for('vykaz_delete', eid=e.id) }}" onsubmit="return confirm('Smazat záznam?')"><button class="btn sm red">✕</button></form></td></tr>
+  {% else %}<tr><td colspan="10" class="muted">Zatím žádné záznamy.</td></tr>{% endfor %}
+  {% if rows %}<tr><td colspan="4"><b>Celkem</b></td><td class="num"><b>{{ tot.h|h }}</b></td><td></td><td class="num"><b>{{ tot.c|kc }}</b></td><td colspan="3"></td></tr>{% endif %}
+  </tbody>
+</table>
+</div></div>
+{% endblock %}

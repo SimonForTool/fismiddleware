@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Tým – FIS Middleware{% endblock %}
+{% block content %}
+<div class="tip">Jména můžete kdykoli přepsat – rozpis odkazuje na člena, ne na text, takže se nové jméno propíše do všech měsíců i exportu.
+  Čtvrtý člen je připravený jako <b>rezerva</b> (neaktivní); zaškrtnutím „Aktivní“ ho zapnete. Další členy přidáte tlačítkem dole.</div>
+<form method="post">
+{% for m in data.members %}
+  <div class="member-card {{ 'inactive' if not m.active }}" style="--c:{{ m.color }}" id="m-{{ m.id }}">
+    <h3><span class="dot" style="background:{{ m.color }}"></span>{{ m.label }} · {{ m.name }}
+      <span class="muted small" style="font-weight:400">{{ usage.get(m.id, 0) }} přiřazení v rozpisu</span></h3>
+    <div class="form-grid">
+      <div class="field"><label>Jméno</label><input name="name_{{ m.id }}" value="{{ m.name }}"></div>
+      <div class="field"><label>Pracovní označení</label><input name="label_{{ m.id }}" value="{{ m.label }}"></div>
+      <div class="field" style="grid-column:span 2"><label>Role / kompetence</label><input name="role_{{ m.id }}" value="{{ m.role }}"></div>
+      <div class="field"><label>Telefon (pohotovost)</label><input name="phone_{{ m.id }}" value="{{ m.phone }}"></div>
+      <div class="field"><label>E-mail</label><input name="email_{{ m.id }}" value="{{ m.email }}"></div>
+      <div class="field"><label>Běžná sazba Kč/h</label><input name="rate_normal_{{ m.id }}" value="{{ m.rate_normal|int }}"></div>
+      <div class="field"><label>Zvýšená sazba Kč/h</label><input name="rate_increased_{{ m.id }}" value="{{ m.rate_increased|int }}"></div>
+      <div class="field"><label>Pasivní pohotovost Kč/h</label><input name="rate_passive_{{ m.id }}" value="{{ m.rate_passive|int }}"></div>
+      <div class="field"><label>Barva</label><input type="color" name="color_{{ m.id }}" value="{{ m.color }}" style="height:32px;padding:2px"></div>
+    </div>
+    <p>
+      <label class="chk"><input type="checkbox" name="active_{{ m.id }}" value="1" {{ 'checked' if m.active }}><b>Aktivní</b></label>
+      <label class="chk"><input type="checkbox" name="ratesok_{{ m.id }}" value="1" {{ 'checked' if m.rates_confirmed }}>Sazby potvrzeny</label>
+      &nbsp; Kompetence: {% for k, v in ROLES.items() %}<label class="chk"><input type="checkbox" name="skill_{{ m.id }}_{{ k }}" value="1" {{ 'checked' if k in m.skills }}>{{ v }}</label>{% endfor %}
+    </p>
+    <div class="grid2">
+      <div class="rowlist"><b class="small">Pravidelná nedostupnost (každý týden)</b>
+        {% set unav = m.unavailability + [{'days': [], 'from': '', 'to': '', 'note': ''}] %}
+        <input type="hidden" name="unav_count_{{ m.id }}" value="{{ unav|length }}">
+        {% for u in unav %}{% set i = loop.index0 %}
+        <div class="r">
+          {% for d in DNY %}<label class="chk" style="margin:0"><input type="checkbox" name="unav_{{ m.id }}_{{ i }}_days" value="{{ loop.index0 }}" {{ 'checked' if loop.index0 in u.days }}>{{ d }}</label>{% endfor %}
+          <input type="time" name="unav_{{ m.id }}_{{ i }}_from" value="{{ u['from'] }}"> –
+          <input type="time" name="unav_{{ m.id }}_{{ i }}_to" value="{{ u['to'] }}">
+          <input class="n" name="unav_{{ m.id }}_{{ i }}_note" value="{{ u.note }}" placeholder="důvod (nový řádek = přidat)">
+        </div>
+        {% endfor %}
+      </div>
+      <div class="rowlist"><b class="small">Nepřítomnost – dovolená, nemoc, školení (celé dny)</b>
+        {% set absn = m.absences + [{'from': '', 'to': '', 'note': ''}, {'from': '', 'to': '', 'note': ''}] %}
+        <input type="hidden" name="abs_count_{{ m.id }}" value="{{ absn|length }}">
+        {% for a in absn %}{% set i = loop.index0 %}
+        <div class="r">
+          <input type="date" name="abs_{{ m.id }}_{{ i }}_from" value="{{ a['from'] }}"> –
+          <input type="date" name="abs_{{ m.id }}_{{ i }}_to" value="{{ a['to'] }}">
+          <input class="n" name="abs_{{ m.id }}_{{ i }}_note" value="{{ a.note }}" placeholder="např. dovolená">
+        </div>
+        {% endfor %}
+        <span class="small muted">Řádek smažete vymazáním obou dat.</span>
+      </div>
+    </div>
+    <div class="field" style="margin-top:8px"><label>Poznámka</label><input name="note_{{ m.id }}" value="{{ m.note }}"></div>
+    {% if not usage.get(m.id) %}<p style="text-align:right;margin:8px 0 0"><button class="btn sm red" formaction="{{ url_for('team_delete', mid=m.id) }}" onclick="return confirm('Smazat člena {{ m.name }}?')">Smazat člena</button></p>{% endif %}
+  </div>
+{% endfor %}
+<p style="position:sticky;bottom:0;background:#eef2f7;padding:10px 0;display:flex;gap:10px">
+  <button class="btn green">💾 Uložit tým</button>
+  <button class="btn ghost" formaction="{{ url_for('team_add') }}">＋ Přidat člena</button>
+  <span class="small muted" style="align-self:center">Před přidáním člena uložte rozpracované změny.</span>
+</p>
+</form>
+{% endblock %}

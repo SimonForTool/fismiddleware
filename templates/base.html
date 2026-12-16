@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}FIS Middleware – plán obsazení{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <h1>FIS Middleware · plán obsazení<small>SK 2026 001824 · FIP/D</small></h1>
+  <nav>
+    {% set y = year if year is defined else 2027 %}
+    <a href="{{ url_for('dashboard', rok=y) }}" class="{{ 'on' if request.endpoint=='dashboard' }}">Přehled roku</a>
+    <a href="{{ url_for('month_view', year=y, month=(month if month is defined and month else (today.month if today.year==y else 1))) }}" class="{{ 'on' if request.endpoint=='month_view' }}">Měsíční rozpis</a>
+    <a href="{{ url_for('team') }}" class="{{ 'on' if request.endpoint=='team' }}">Tým</a>
+    <a href="{{ url_for('vykaz', rok=y) }}" class="{{ 'on' if request.endpoint=='vykaz' }}">Výkaz hodin</a>
+    <a href="{{ url_for('rules', rok=y) }}" class="{{ 'on' if request.endpoint=='rules' }}">Pravidla a sazby</a>
+  </nav>
+  <span class="spacer"></span>
+  {% if has_password %}<a href="{{ url_for('logout') }}" style="color:#fff;opacity:.7;font-size:12px">Odhlásit</a>{% endif %}
+</header>
+<main>
+  {% with msgs = get_flashed_messages(with_categories=true) %}
+    {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+<div class="toast" id="toast"></div>
+{% block scripts %}{% endblock %}
+</body>
+</html>
